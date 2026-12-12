@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        CONFIG: [PONWRT-AN7583]
+        CONFIG: [PONWRT-AN7581, PONWRT-AN7583]
         SOURCE: [zhoufla/ponwrt]
         BRANCH: [master]
 
@@ -66,7 +66,7 @@ jobs:
       WRT_SOURCE: ${{matrix.SOURCE}}
       #插件调整
       WRT_PACKAGE: ${{inputs.PACKAGE}}
-      #仅输出配置文件（TEST 验证阶段=true）
-      WRT_TEST: true
+      #仅输出配置文件
+      WRT_TEST: ${{inputs.TEST || false}}
       #通用插件配置（ponwrt 专用，与 QCA 的 GENERAL.txt 分开维护）
       WRT_GENERAL_FILE: GENERAL-PONWRT
