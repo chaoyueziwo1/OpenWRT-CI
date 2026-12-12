@@ -1,0 +1,76 @@
+# zhoufla OpenWRT-CI 自定义精简配置
+# 目标：服务页插件全删、NAS 全删、VPN 全删；保留 iStore 应用商店；编译 OpenClash（不内置内核）
+# 放到 fork 仓库的 Config/PRIVATE.txt；Scripts/Settings.sh 会自动追加到 .config 末尾。
+
+# ===== 服务页：全删 =====
+CONFIG_PACKAGE_luci-app-ddns-go=n
+CONFIG_PACKAGE_luci-i18n-ddns-go-zh-cn=n
+CONFIG_PACKAGE_ddns-go=n
+
+CONFIG_PACKAGE_luci-app-natmapt=n
+CONFIG_PACKAGE_natmapt=n
+CONFIG_PACKAGE_natmapt-notify-script-telegram=n
+CONFIG_PACKAGE_stuntman-client=n
+
+CONFIG_PACKAGE_luci-app-msd_lite=n
+CONFIG_PACKAGE_msd_lite=n
+
+CONFIG_PACKAGE_luci-app-nikki=n
+CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=n
+CONFIG_PACKAGE_nikki=n
+CONFIG_PACKAGE_mihomo-meta=n
+CONFIG_PACKAGE_yq=n
+CONFIG_PACKAGE_v2ray-geoip=n
+CONFIG_PACKAGE_v2ray-geosite=n
+
+# 只删服务菜单里的 uHTTPd 管理页，不能删 uhttpd 本体，否则 LuCI Web 后台失效
+CONFIG_PACKAGE_luci-app-uhttpd=n
+
+CONFIG_PACKAGE_luci-app-upnp=n
+CONFIG_PACKAGE_miniupnpd-nftables=n
+CONFIG_PACKAGE_libminiupnpc=n
+
+# ===== NAS：全删 =====
+CONFIG_PACKAGE_luci-app-mini-diskmanager=n
+CONFIG_PACKAGE_luci-i18n-mini-diskmanager-zh-cn=n
+CONFIG_PACKAGE_luci-app-diskmanager=n
+CONFIG_PACKAGE_automount=n
+CONFIG_PACKAGE_parted=n
+CONFIG_PACKAGE_e2fsprogs=n
+CONFIG_PACKAGE_lsblk=n
+CONFIG_PACKAGE_fdisk=n
+CONFIG_PACKAGE_mount-utils=n
+CONFIG_PACKAGE_kmod-usb-storage-extras=n
+CONFIG_PACKAGE_kmod-fs-ntfs=n
+CONFIG_PACKAGE_kmod-usb3=n
+CONFIG_PACKAGE_kmod-usb-xhci-hcd=n
+CONFIG_PACKAGE_kmod-usb-ledtrig-usbport=n
+CONFIG_PACKAGE_luci-app-samba4=n
+CONFIG_PACKAGE_samba4-server=n
+CONFIG_PACKAGE_samba4-libs=n
+
+# ===== VPN：全删 =====
+CONFIG_PACKAGE_luci-app-zerotier=n
+CONFIG_PACKAGE_zerotier=n
+CONFIG_PACKAGE_luci-proto-wireguard=n
+CONFIG_PACKAGE_wireguard-tools=n
+CONFIG_PACKAGE_kmod-wireguard=n
+CONFIG_PACKAGE_rpcd-mod-wireguard=n
+CONFIG_PACKAGE_kmod-ovpn-backports=n
+
+# ===== 应用商店 iStore =====
+CONFIG_PACKAGE_luci-app-store=y
+CONFIG_PACKAGE_luci-compat=y
+
+# ===== OpenClash（不内置 Meta 内核，装好后在内网下载核心） =====
+CONFIG_PACKAGE_luci-app-openclash=y
+CONFIG_PACKAGE_dnsmasq-full=y
+# 如需把 Meta 内核一起打进固件（约多 13-15 MB），再打开下一行：
+# CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y
+
+# ===== 不要动：PON / NPU / 恢复包 / FIT 校验 =====
+# CONFIG_FEED_pon_drivers=y
+# CONFIG_FEED_pon_userspace=y
+# CONFIG_PACKAGE_luci-app-pon=y
+# CONFIG_TARGET_ROOTFS_INITRAMFS=y
+# CONFIG_PACKAGE_fit-check-sign=y
