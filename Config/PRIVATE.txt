@@ -1,7 +1,17 @@
 # zhoufla OpenWRT-CI 自定义精简配置
-# 目标：服务页插件全删、NAS 全删、VPN 全删；保留 iStore 应用商店；用原版 vantage 主题；去掉 OpenClash / Lume
+# 目标：服务页插件全删、NAS 全删、VPN 全删；保留 iStore 应用商店；改用 Argon 主题（删净 vantage）；加 OpenClash 含内核；去掉 Lume
 # 放到 fork 仓库的 Config/PRIVATE.txt；Scripts/Settings.sh 会自动追加到 .config 末尾。
 # 注：本文件在 GENERAL-PONWRT.txt 之后追加，=n 可覆盖 GENERAL 里的 =y。
+
+# ===== 主题：彻底删净 vantage，只留 Argon（对齐官方 MF/MD 的纯 Argon 效果） =====
+# GENERAL-PONWRT.txt 里写死了 vantage 三个包，必须用 =n 覆盖，否则两套主题菜单打架
+# （上次导航栏遮挡文字、仪表盘 404 的根因就是 vantage 菜单残留）
+CONFIG_PACKAGE_luci-app-vantage=n
+CONFIG_PACKAGE_luci-i18n-vantage-zh-cn=n
+CONFIG_PACKAGE_luci-i18n-vantage-theme-zh-cn=n
+CONFIG_PACKAGE_luci-theme-vantage=n
+# Argon 主题 + 集成式 argon-config（菜单/视图打包在主题内，无需单独包）
+CONFIG_PACKAGE_luci-theme-argon=y
 
 # ===== 服务页：全删 =====
 CONFIG_PACKAGE_luci-app-ddns-go=n
@@ -66,9 +76,9 @@ CONFIG_PACKAGE_luci-compat=y
 # ===== 去掉 Lume（覆盖 GENERAL-PONWRT.txt 里的 =y） =====
 CONFIG_PACKAGE_luci-app-lumen=n
 
-# ===== 去掉 OpenClash =====
-CONFIG_PACKAGE_luci-app-openclash=n
-# CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE is not set
+# ===== OpenClash（含 Meta 内核，完整版，可直接订阅） =====
+CONFIG_PACKAGE_luci-app-openclash=y
+CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y
 # dnsmasq-full 保留（DNS 增强，无界面，无害）
 CONFIG_PACKAGE_dnsmasq-full=y
 

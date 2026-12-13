@@ -47,8 +47,8 @@ jobs:
     with:
       #编译配置（机型配置，插件集中在 GENERAL-PONWRT.txt）
       WRT_CONFIG: ${{matrix.CONFIG}}
-      #默认主题（恢复原版 vantage）
-      WRT_THEME: vantage
+      #默认主题（改用 Argon，与官方 MF/MD 一致；vantage 在 PRIVATE.txt 里删净）
+      WRT_THEME: argon
       #默认主机名
       WRT_NAME: ponwrt
       #默认WIFI名称（XG-040G-MD 无无线，仅占位）
