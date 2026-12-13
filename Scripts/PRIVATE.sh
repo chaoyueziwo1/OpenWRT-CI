@@ -18,6 +18,23 @@ fi
 # 幂等：先删旧克隆再更新，避免残留目录导致 update 失败
 rm -rf ./feeds/istore
 ./scripts/feeds update istore
+
+# ===== 关键：patch 依赖，必须在 feeds install / make defconfig 之前 =====
+# iStore 官方 Makefile 的 LUCI_DEPENDS 写死了新版源码树里已不存在的包，
+# 任何一个依赖符号缺失都会让 make defconfig 直接隐藏整个 luci-app-store 符号，
+# 于是 PRIVATE.txt 里的 CONFIG_PACKAGE_luci-app-store=y 被静默丢弃。
+# 实测缺失项：tar（busybox 已提供 tar applet）、libuci-lua（改名 luci-lua-runtime）。
+STORE_MK="./feeds/istore/luci/luci-app-store/Makefile"
+if [ -f "$STORE_MK" ]; then
+    sed -i 's/ +tar//g' "$STORE_MK"
+    sed -i 's/+libuci-lua/+luci-lua-runtime/g' "$STORE_MK"
+    sed -i 's/^LUCI_EXTRA_DEPENDS:=.*/LUCI_EXTRA_DEPENDS:=/' "$STORE_MK"
+    echo "luci-app-store deps patched:"
+    grep -E '^LUCI_DEPENDS|^LUCI_EXTRA_DEPENDS' "$STORE_MK"
+else
+    echo "WARNING: $STORE_MK not found, cannot patch dependencies"
+fi
+
 # 官方推荐：用 -d y 拉取依赖并指定 feed，确保 package/feeds/istore 软链齐全
 ./scripts/feeds install -a
 ./scripts/feeds install -d y -p istore luci-app-store
@@ -25,23 +42,6 @@ if [ -e ./package/feeds/istore/luci-app-store ]; then
     echo "iStore feed updated and installed (luci-app-store linked)."
 else
     echo "WARNING: luci-app-store not linked, application store will be unavailable"
-fi
-
-# ===== 兼容新版源码：libuci-lua 已被 luci-lua-runtime 取代 =====
-# iStore 的 luci-app-store/Makefile 仍写死依赖 +libuci-lua，但 immortalwrt 26.x
-# 已移除该包（改由 luci-lua-runtime 提供 Lua/uci 绑定）。依赖无法满足时
-# make defconfig 会整个隐藏 luci-app-store 符号，导致 CONFIG_PACKAGE_luci-app-store=y
-# 被静默丢弃。这里把依赖替换为新版包名，让符号正常生成。
-STORE_MK="./feeds/istore/luci/luci-app-store/Makefile"
-if [ -f "$STORE_MK" ]; then
-    if grep -q '+libuci-lua' "$STORE_MK"; then
-        sed -i 's/+libuci-lua/+luci-lua-runtime/g' "$STORE_MK"
-        echo "luci-app-store: replaced +libuci-lua with +luci-lua-runtime"
-    else
-        echo "luci-app-store: libuci-lua dependency already patched"
-    fi
-else
-    echo "WARNING: $STORE_MK not found, cannot patch dependency"
 fi
 
 # ===== 防止 luci 元包把 ddns-go / samba4 重新拉回来 =====

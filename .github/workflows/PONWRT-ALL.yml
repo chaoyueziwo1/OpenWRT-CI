@@ -66,7 +66,7 @@ jobs:
       WRT_SOURCE: ${{matrix.SOURCE}}
       #插件调整
       WRT_PACKAGE: ${{inputs.PACKAGE}}
-      #仅输出配置文件
-      WRT_TEST: ${{inputs.TEST || false}}
+      #仅输出配置文件（临时开启以验证 iStore 符号，验证后改回 false）
+      WRT_TEST: true
       #通用插件配置（ponwrt 专用，与 QCA 的 GENERAL.txt 分开维护）
       WRT_GENERAL_FILE: GENERAL-PONWRT
