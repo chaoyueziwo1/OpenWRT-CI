@@ -1,6 +1,7 @@
 # zhoufla OpenWRT-CI 自定义精简配置
-# 目标：服务页插件全删、NAS 全删、VPN 全删；保留 iStore 应用商店；编译 OpenClash（不内置内核）
+# 目标：服务页插件全删、NAS 全删、VPN 全删；保留 iStore 应用商店；用原版 vantage 主题；去掉 OpenClash / Lume
 # 放到 fork 仓库的 Config/PRIVATE.txt；Scripts/Settings.sh 会自动追加到 .config 末尾。
+# 注：本文件在 GENERAL-PONWRT.txt 之后追加，=n 可覆盖 GENERAL 里的 =y。
 
 # ===== 服务页：全删 =====
 CONFIG_PACKAGE_luci-app-ddns-go=n
@@ -62,11 +63,14 @@ CONFIG_PACKAGE_kmod-ovpn-backports=n
 CONFIG_PACKAGE_luci-app-store=y
 CONFIG_PACKAGE_luci-compat=y
 
-# ===== OpenClash（不内置 Meta 内核，装好后在内网下载核心） =====
-CONFIG_PACKAGE_luci-app-openclash=y
+# ===== 去掉 Lume（覆盖 GENERAL-PONWRT.txt 里的 =y） =====
+CONFIG_PACKAGE_luci-app-lumen=n
+
+# ===== 去掉 OpenClash =====
+CONFIG_PACKAGE_luci-app-openclash=n
+# CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE is not set
+# dnsmasq-full 保留（DNS 增强，无界面，无害）
 CONFIG_PACKAGE_dnsmasq-full=y
-# 如需把 Meta 内核一起打进固件（约多 13-15 MB），再打开下一行：
-# CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y
 
 # ===== 不要动：PON / NPU / 恢复包 / FIT 校验 =====
 # CONFIG_FEED_pon_drivers=y
