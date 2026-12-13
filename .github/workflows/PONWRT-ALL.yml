@@ -37,7 +37,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        CONFIG: [PONWRT-AN7581, PONWRT-AN7583]
+        # 只编译 MF（AN7583）；MD（AN7581）暂时去掉
+        CONFIG: [PONWRT-AN7583]
         SOURCE: [zhoufla/ponwrt]
         BRANCH: [master]
 
@@ -46,8 +47,8 @@ jobs:
     with:
       #编译配置（机型配置，插件集中在 GENERAL-PONWRT.txt）
       WRT_CONFIG: ${{matrix.CONFIG}}
-      #默认主题（Argon，删掉原来的 vantage）
-      WRT_THEME: argon
+      #默认主题（恢复原版 vantage）
+      WRT_THEME: vantage
       #默认主机名
       WRT_NAME: ponwrt
       #默认WIFI名称（XG-040G-MD 无无线，仅占位）
