@@ -1,21 +1,19 @@
 # zhoufla OpenWRT-CI 自定义精简配置
-# 目标：服务页插件全删、NAS 全删、VPN 全删；保留 iStore 应用商店；改用 Argon 主题（删净 vantage）；加 OpenClash 含内核；去掉 Lume
+# 目标：服务页插件全删、NAS 全删、VPN 全删；保留 iStore 应用商店；改用 vantage 主题 + dashboard 仪表盘；加 OpenClash 含内核；去掉 Lume
 # 放到 fork 仓库的 Config/PRIVATE.txt；Scripts/Settings.sh 会自动追加到 .config 末尾。
 # 注：本文件在 GENERAL-PONWRT.txt 之后追加，=n 可覆盖 GENERAL 里的 =y。
 
-# ===== 主题：彻底删净 vantage，只留 Argon（对齐官方 MF/MD 的纯 Argon 效果） =====
-# GENERAL-PONWRT.txt 里写死了 vantage 三个包，必须用 =n 覆盖，否则两套主题菜单打架
-# （上次导航栏遮挡文字、仪表盘 404 的根因就是 vantage 菜单残留）
-CONFIG_PACKAGE_luci-app-vantage=n
-CONFIG_PACKAGE_luci-i18n-vantage-zh-cn=n
-CONFIG_PACKAGE_luci-i18n-vantage-theme-zh-cn=n
-CONFIG_PACKAGE_luci-theme-vantage=n
-# Argon 主题 + 集成式 argon-config（菜单/视图打包在主题内，无需单独包）
-CONFIG_PACKAGE_luci-theme-argon=y
+# ===== 主题：用 vantage（用户截图的界面 = vantage 框架 + dashboard 仪表盘） =====
+# WRT_THEME=vantage 后，Settings.sh 会自动写入 luci-theme-vantage / luci-app-vantage / luci-app-vantage-config。
+# GENERAL-PONWRT.txt 里也写死了 luci-app-vantage=y 及两个 i18n，保持一致，不再覆盖删除。
+# Argon 全部删净，避免两套主题菜单打架（导航栏遮挡、仪表盘样式错乱的根因）。
+CONFIG_PACKAGE_luci-theme-argon=n
+CONFIG_PACKAGE_luci-app-argon-config=n
+CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=n
 
-# ===== 首页仪表盘（对齐 MD 官方 Argon：Dashboard 实时流量图 + 系统状态） =====
-# 上次精简时漏选，导致 Argon 首页缺少"仪表盘"模块（luci-mod-status 不含此页）。
-# 该包依赖 luci-base/libiwinfo/ucode-mod-uloop，均已满足；显式置 y 保证编入。
+# ===== 首页仪表盘（用户截图里的"网络拓扑/吞吐量/一切正常"卡片就是它） =====
+# vantage 主题本身只提供左侧图标栏框架，Dashboard 卡片内容由 luci-mod-dashboard 渲染。
+# 依赖 luci-base/libiwinfo/ucode-mod-uloop 均已满足；显式置 y 保证编入。
 CONFIG_PACKAGE_luci-mod-dashboard=y
 CONFIG_PACKAGE_luci-i18n-dashboard-zh-cn=y
 
