@@ -48,3 +48,32 @@ fi
 # 只删依赖片段，不要整行删 Makefile，否则 feeds 会坏。
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec \
     sed -i 's/ +luci-app-ddns-go//g; s/ +luci-app-samba4//g' {} + 2>/dev/null || true
+
+# ===== 修复 OpenClash Meta 内核下载地址（编译失败 404 的根因） =====
+# 现象：编译期 curl 下载 clash_meta 报 "The requested URL returned error: 404"，
+# 导致 luci-app-openclash 编译失败、整个固件构建中止。
+# 根因：部分 OpenClash 版本的 Makefile 把内核地址写成
+#       .../OpenClash/core/master/clash-<arch>.tar.gz（少了 /meta/），
+#       而内核实际在 .../OpenClash/core/master/meta/clash-<arch>.tar.gz。
+#       实测旧路径 404、新路径 200（13MB，内含 clash 二进制）。
+# 修复：把源码树里所有 OpenClash Makefile 的旧地址补上 /meta/，幂等（不会补两次）。
+OC_PATCHED=0
+while IFS= read -r _ocmk; do
+    if grep -q 'vernesong/OpenClash/core/master/clash-' "$_ocmk" 2>/dev/null; then
+        sed -i 's#vernesong/OpenClash/core/master/clash-#vernesong/OpenClash/core/master/meta/clash-#g' "$_ocmk"
+        echo "OpenClash core URL patched: $_ocmk"
+        OC_PATCHED=$((OC_PATCHED+1))
+    fi
+done < <(find ./ -type f -name Makefile \( -path '*openclash*' -o -path '*OpenClash*' \) 2>/dev/null)
+echo "OpenClash core URL: patched $OC_PATCHED Makefile(s)"
+# 兜底：直接扫描整个源码树所有文本文件里残留的旧地址（含 build_dir 里已复制的 Makefile）
+find ./ -type f \( -name Makefile -o -name '*.mk' \) 2>/dev/null | while IFS= read -r _ocfile; do
+    grep -q 'vernesong/OpenClash/core/master/clash-' "$_ocfile" 2>/dev/null && \
+        sed -i 's#vernesong/OpenClash/core/master/clash-#vernesong/OpenClash/core/master/meta/clash-#g' "$_ocfile"
+done
+# 校验：确保不再残留缺 meta 的旧地址
+if grep -rq 'vernesong/OpenClash/core/master/clash-' ./ --include=Makefile --include='*.mk' 2>/dev/null; then
+    echo "WARNING: stale OpenClash core URL still present somewhere"
+else
+    echo "OK: no stale OpenClash core URL remains"
+fi
