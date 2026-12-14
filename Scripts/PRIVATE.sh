@@ -3,34 +3,28 @@
 # 放到 fork 仓库的 Scripts/PRIVATE.sh；Scripts/Packages.sh 末尾会自动 source 本文件。
 # 工作目录：源码根目录 ./wrt/
 
-# ===== 主题：vantage（用户截图界面）=====
-# WRT_THEME=vantage，主题来自 ponwrt  feeds（luci-theme-vantage 1.3.7），
-# Settings.sh 自动写入 luci-theme-vantage/luci-app-vantage/luci-app-vantage-config。
-# dashboard 卡片由 luci-mod-dashboard 提供（PRIVATE.txt 显式 =y）。
-# 清理可能残留的 Argon 目录，避免被误拉入（PRIVATE.txt 里 argon 全部 =n）。
-rm -rf ./package/luci-theme-argon ./package/luci-app-argon-config ./feeds/luci/applications/luci-app-argon-config
+# ===== 主题源替换：sbwml fork → jerrykuku 原版 ArgonTheme v3.1.4 =====
+# 用户确认继续用 Argon 主题，仅做优化（内存/存储进度条改圆形）。
+# Packages.sh 里写死的是 UPDATE_PACKAGE "argon" "sbwml/luci-theme-argon" "openwrt-25.12"，
+# 这里覆盖为 jerrykuku 原版 v3.1.4（tag 固定），与官方 MF/MD 一致。
+echo "Replacing Argon theme source with jerrykuku original v3.1.4 ..."
+rm -rf ./package/luci-theme-argon
+git clone --depth=1 --single-branch --branch v3.1.4 \
+    https://github.com/jerrykuku/luci-theme-argon.git ./package/luci-theme-argon \
+    && echo "Argon v3.1.4 cloned OK" \
+    || echo "WARNING: failed to clone jerrykuku argon v3.1.4"
+# 移除可能残留的独立 argon-config 目录：原版已集成，避免新旧两套 config 打架
+rm -rf ./package/luci-app-argon-config ./feeds/luci/applications/luci-app-argon-config
 
 # ===== 安装 iStore 应用商店 =====
-# 上游 feeds.conf.default 不带 istore 源。必须用标准 feed 方式注册：
-# 追加 src-git 源 -> feeds update istore -> feeds install -a，
-# 这样 package/feeds/istore 才会有正确软链，make defconfig 才能识别
-# CONFIG_PACKAGE_luci-app-store 及其依赖符号。
-# （旧做法 clone 到 ./package/ 会在 linkease 源 clone 失败残留目录时，
-#   让 fallback 因目录已存在而失败，导致包没进源码树、符号丢失。）
 FEEDS_CONF="./feeds.conf.default"
 if ! grep -q '^src-git istore ' "$FEEDS_CONF"; then
     echo 'src-git istore https://github.com/linkease/istore;main' >> "$FEEDS_CONF"
     echo "iStore feed source appended to $FEEDS_CONF"
 fi
-# 幂等：先删旧克隆再更新，避免残留目录导致 update 失败
 rm -rf ./feeds/istore
 ./scripts/feeds update istore
 
-# ===== 关键：patch 依赖，必须在 feeds install / make defconfig 之前 =====
-# iStore 官方 Makefile 的 LUCI_DEPENDS 写死了新版源码树里已不存在的包，
-# 任何一个依赖符号缺失都会让 make defconfig 直接隐藏整个 luci-app-store 符号，
-# 于是 PRIVATE.txt 里的 CONFIG_PACKAGE_luci-app-store=y 被静默丢弃。
-# 实测缺失项：tar（busybox 已提供 tar applet）、libuci-lua（改名 luci-lua-runtime）。
 STORE_MK="./feeds/istore/luci/luci-app-store/Makefile"
 if [ -f "$STORE_MK" ]; then
     sed -i 's/ +tar//g' "$STORE_MK"
@@ -42,7 +36,6 @@ else
     echo "WARNING: $STORE_MK not found, cannot patch dependencies"
 fi
 
-# 官方推荐：用 -d y 拉取依赖并指定 feed，确保 package/feeds/istore 软链齐全
 ./scripts/feeds install -a
 ./scripts/feeds install -d y -p istore luci-app-store
 if [ -e ./package/feeds/istore/luci-app-store ]; then
@@ -51,21 +44,71 @@ else
     echo "WARNING: luci-app-store not linked, application store will be unavailable"
 fi
 
-# ===== 防止 luci 元包把 ddns-go / samba4 重新拉回来 =====
-# 只删依赖片段，不要整行删 Makefile，否则 feeds 会坏。
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec \
     sed -i 's/ +luci-app-ddns-go//g; s/ +luci-app-samba4//g' {} + 2>/dev/null || true
 
+# ===== 优化：状态页「内存 / 存储」进度条改为圆形仪表盘 =====
+# 现象（用户截图）：内存/存储的长条进度条填充长度与右侧百分比文字对不上，布局错乱。
+# 根因：Argon 主题 cascade.css 里其实已有圆形样式，但选择器写的是
+#   body[data-page="admin-status-overview"] .cbi-progressbar
+# 而这个 LuCI 版本的状态页是单一 admin-status 视图，data-page 对不上；同时
+#   background:conic-gradient(var(--primary) var(--progress,0%),...)
+# 里的 --progress 变量 JS 从未赋值，永远是 0%。于是圆形样式不生效，退回长条。
+# 方案：直接改 luci-mod-status 的两个 include JS，让 progressbar() 生成自包含的
+#   conic-gradient 圆环 + 圆心百分比，圆环填充与圆心数字用同一个 pc 值，
+#   天然一致；不依赖主题 CSS 选择器或 --progress 变量，深浅色都能显示。
+python3 - <<'PYEOF'
+import os, re, glob
+
+NEW = ("function progressbar(value,max,byte){"
+       "var vn=parseInt(value)||0,mn=parseInt(max)||100,"
+       "fv=byte?String.format('%1024.2mB',value):value,"
+       "fm=byte?String.format('%1024.2mB',max):max,"
+       "pc=Math.floor((100/mn)*vn);"
+       "if(pc>100)pc=100;if(pc<0)pc=0;"
+       "var donut=E('div',{'style':'position:relative;width:52px;height:52px;flex:0 0 52px;'},"
+       "E('div',{'style':'position:absolute;top:0;left:0;right:0;bottom:0;border-radius:50%;"
+       "background:conic-gradient(var(--primary) '+pc+'%,var(--ring-track, rgba(128,128,128,.28)) '+pc+'% 100%);"
+       "-webkit-mask:radial-gradient(circle,transparent 55%,#000 56%);"
+       "mask:radial-gradient(circle,transparent 55%,#000 56%);'}),"
+       "E('div',{'style':'position:absolute;top:0;left:0;right:0;bottom:0;display:flex;"
+       "align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--primary);'},"
+       "pc+'%'));"
+       "return E('div',{'class':'cbi-ring-gauge',"
+       "'title':'%s / %s (%d%%)'.format(fv,fm,pc),"
+       "'style':'display:inline-flex;align-items:center;gap:9px;max-width:100%;'},"
+       "donut,E('div',{'style':'font-size:12px;line-height:1.35;white-space:nowrap;'},"
+       "E('div',{},fv+' / '+fm),E('div',{'style':'opacity:.75;'},pc+'%')));}")
+
+pat = re.compile(r'function progressbar\(value,max,byte\)\{.*?(?=return baseclass)', re.S)
+
+files = []
+for root in ('./feeds', './package'):
+    for name in ('20_memory.js', '25_storage.js'):
+        files += glob.glob(os.path.join(root, '**', 'view', 'status', 'include', name), recursive=True)
+files = sorted(set(files))
+
+if not files:
+    print("WARNING: status include JS files not found; circular gauge patch skipped")
+else:
+    for f in files:
+        try:
+            s = open(f, encoding='utf-8').read()
+        except Exception as e:
+            print("WARNING: cannot read %s: %s" % (f, e))
+            continue
+        if 'cbi-ring-gauge' in s:
+            print("circular gauge already patched: %s" % f)
+            continue
+        s2, n = pat.subn(NEW, s, count=1)
+        if n > 0:
+            open(f, 'w', encoding='utf-8').write(s2)
+            print("circular gauge patch applied: %s (%d function replaced)" % (f, n))
+        else:
+            print("WARNING: progressbar() pattern not found in %s" % f)
+PYEOF
+
 # ===== OpenClash Meta 内核：配置阶段预下载 + 编译期走本地文件 =====
-# 现象：Compile Firmware 阶段 curl 下载 clash_meta 报 404，导致
-#       luci-app-openclash 编译失败、整个固件构建中止（截图 Makefile:206）。
-# 真相：CI 用的 dev 分支 Makefile 里内核 URL 本来就是正确的
-#       .../OpenClash/core/master/meta/clash-<arch>.tar.gz（0.48.020/021/022 均与本地一致），
-#       本地实测该地址 200、13MB。所以 404 是 CI 节点访问 raw.githubusercontent.com 的
-#       网络/CDN 问题，改 URL 字符串无效。上一版补丁匹配的是"缺 /meta/ 的旧地址"，
-#       在正确 URL 上一行都匹配不到，等于没改——这是它失败的原因。
-# 方案：配置阶段（网络正常，Packages.sh 已成功 git clone 大量仓库）用多源预下载
-#       内核到源码根目录，再把 Makefile 的下载 URL 指向本地 file://，编译期零外网依赖。
 OC_CORE_TAR="./openclash_meta_core.tar.gz"
 OC_DL_OK=0
 if [ -s "$OC_CORE_TAR" ] && [ "$(wc -c < "$OC_CORE_TAR")" -gt 10000000 ]; then
@@ -89,12 +132,10 @@ fi
 
 OCMK="./package/luci-app-openclash/Makefile"
 if [ "$OC_DL_OK" -eq 1 ] && [ -f "$OCMK" ]; then
-    # 把整段 curl 下载命令替换为本地 cp（绕开 curl/file:// 与网络差异，最稳妥）
     python3 - "$OCMK" <<'PYEOF'
 import sys, re
 p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
-# 匹配 curl ... -o $(PKG_BUILD_DIR)/clash_meta.tar.gz ... <url> && \ 的多行块
 pat = re.compile(
     r'\tcurl[^\n]*\\\n'
     r'\t\t-o \$\(PKG_BUILD_DIR\)/clash_meta\.tar\.gz[^\n]*\\\n'
@@ -106,7 +147,6 @@ if n > 0:
     open(p, 'w', encoding='utf-8').write(s2)
     print("OpenClash core: replaced curl download with local cp (%d block(s))" % n)
 else:
-    # 兜底：URL 写法不同的话，只把 URL 指向本地文件
     s2, n2 = re.subn(
         r'https://[^"\s]*clash-[^"\s]*\.tar\.gz',
         'file://$(TOPDIR)/openclash_meta_core.tar.gz', s)
