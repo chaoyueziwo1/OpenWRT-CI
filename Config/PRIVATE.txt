@@ -13,6 +13,12 @@ CONFIG_PACKAGE_luci-theme-vantage=n
 # Argon 主题 + 集成式 argon-config（菜单/视图打包在主题内，无需单独包）
 CONFIG_PACKAGE_luci-theme-argon=y
 
+# ===== 首页仪表盘（对齐 MD 官方 Argon：Dashboard 实时流量图 + 系统状态） =====
+# 上次精简时漏选，导致 Argon 首页缺少"仪表盘"模块（luci-mod-status 不含此页）。
+# 该包依赖 luci-base/libiwinfo/ucode-mod-uloop，均已满足；显式置 y 保证编入。
+CONFIG_PACKAGE_luci-mod-dashboard=y
+CONFIG_PACKAGE_luci-i18n-dashboard-zh-cn=y
+
 # ===== 服务页：全删 =====
 CONFIG_PACKAGE_luci-app-ddns-go=n
 CONFIG_PACKAGE_luci-i18n-ddns-go-zh-cn=n
