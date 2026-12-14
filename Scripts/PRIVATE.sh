@@ -49,31 +49,71 @@ fi
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec \
     sed -i 's/ +luci-app-ddns-go//g; s/ +luci-app-samba4//g' {} + 2>/dev/null || true
 
-# ===== 修复 OpenClash Meta 内核下载地址（编译失败 404 的根因） =====
-# 现象：编译期 curl 下载 clash_meta 报 "The requested URL returned error: 404"，
-# 导致 luci-app-openclash 编译失败、整个固件构建中止。
-# 根因：部分 OpenClash 版本的 Makefile 把内核地址写成
-#       .../OpenClash/core/master/clash-<arch>.tar.gz（少了 /meta/），
-#       而内核实际在 .../OpenClash/core/master/meta/clash-<arch>.tar.gz。
-#       实测旧路径 404、新路径 200（13MB，内含 clash 二进制）。
-# 修复：把源码树里所有 OpenClash Makefile 的旧地址补上 /meta/，幂等（不会补两次）。
-OC_PATCHED=0
-while IFS= read -r _ocmk; do
-    if grep -q 'vernesong/OpenClash/core/master/clash-' "$_ocmk" 2>/dev/null; then
-        sed -i 's#vernesong/OpenClash/core/master/clash-#vernesong/OpenClash/core/master/meta/clash-#g' "$_ocmk"
-        echo "OpenClash core URL patched: $_ocmk"
-        OC_PATCHED=$((OC_PATCHED+1))
-    fi
-done < <(find ./ -type f -name Makefile \( -path '*openclash*' -o -path '*OpenClash*' \) 2>/dev/null)
-echo "OpenClash core URL: patched $OC_PATCHED Makefile(s)"
-# 兜底：直接扫描整个源码树所有文本文件里残留的旧地址（含 build_dir 里已复制的 Makefile）
-find ./ -type f \( -name Makefile -o -name '*.mk' \) 2>/dev/null | while IFS= read -r _ocfile; do
-    grep -q 'vernesong/OpenClash/core/master/clash-' "$_ocfile" 2>/dev/null && \
-        sed -i 's#vernesong/OpenClash/core/master/clash-#vernesong/OpenClash/core/master/meta/clash-#g' "$_ocfile"
-done
-# 校验：确保不再残留缺 meta 的旧地址
-if grep -rq 'vernesong/OpenClash/core/master/clash-' ./ --include=Makefile --include='*.mk' 2>/dev/null; then
-    echo "WARNING: stale OpenClash core URL still present somewhere"
+# ===== OpenClash Meta 内核：配置阶段预下载 + 编译期走本地文件 =====
+# 现象：Compile Firmware 阶段 curl 下载 clash_meta 报 404，导致
+#       luci-app-openclash 编译失败、整个固件构建中止（截图 Makefile:206）。
+# 真相：CI 用的 dev 分支 Makefile 里内核 URL 本来就是正确的
+#       .../OpenClash/core/master/meta/clash-<arch>.tar.gz（0.48.020/021/022 均与本地一致），
+#       本地实测该地址 200、13MB。所以 404 是 CI 节点访问 raw.githubusercontent.com 的
+#       网络/CDN 问题，改 URL 字符串无效。上一版补丁匹配的是"缺 /meta/ 的旧地址"，
+#       在正确 URL 上一行都匹配不到，等于没改——这是它失败的原因。
+# 方案：配置阶段（网络正常，Packages.sh 已成功 git clone 大量仓库）用多源预下载
+#       内核到源码根目录，再把 Makefile 的下载 URL 指向本地 file://，编译期零外网依赖。
+OC_CORE_TAR="./openclash_meta_core.tar.gz"
+OC_DL_OK=0
+if [ -s "$OC_CORE_TAR" ] && [ "$(wc -c < "$OC_CORE_TAR")" -gt 10000000 ]; then
+    OC_DL_OK=1
+    echo "OpenClash core already cached ($(wc -c < "$OC_CORE_TAR") bytes)"
+fi
+if [ "$OC_DL_OK" -eq 0 ]; then
+    rm -f "$OC_CORE_TAR"
+    for OC_URL in \
+        "https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-arm64.tar.gz" \
+        "https://cdn.jsdelivr.net/gh/vernesong/OpenClash@core/master/meta/clash-linux-arm64.tar.gz" \
+        "https://github.com/vernesong/OpenClash/raw/core/master/meta/clash-linux-arm64.tar.gz" \
+        "https://fastly.jsdelivr.net/gh/vernesong/OpenClash@core/master/meta/clash-linux-arm64.tar.gz" ; do
+        echo "Trying OpenClash core: $OC_URL"
+        curl -fSL --connect-timeout 30 --retry 2 -o "$OC_CORE_TAR" "$OC_URL" && \
+            [ "$(wc -c < "$OC_CORE_TAR")" -gt 10000000 ] && \
+            { OC_DL_OK=1; echo "Downloaded OpenClash core ($(wc -c < "$OC_CORE_TAR") bytes)"; break; }
+        rm -f "$OC_CORE_TAR"
+    done
+fi
+
+OCMK="./package/luci-app-openclash/Makefile"
+if [ "$OC_DL_OK" -eq 1 ] && [ -f "$OCMK" ]; then
+    # 把整段 curl 下载命令替换为本地 cp（绕开 curl/file:// 与网络差异，最稳妥）
+    python3 - "$OCMK" <<'PYEOF'
+import sys, re
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+# 匹配 curl ... -o $(PKG_BUILD_DIR)/clash_meta.tar.gz ... <url> && \ 的多行块
+pat = re.compile(
+    r'\tcurl[^\n]*\\\n'
+    r'\t\t-o \$\(PKG_BUILD_DIR\)/clash_meta\.tar\.gz[^\n]*\\\n'
+    r'\t\t"[^"]*" && \\\n'
+)
+new = '\t$(CP) $(TOPDIR)/openclash_meta_core.tar.gz $(PKG_BUILD_DIR)/clash_meta.tar.gz && \\\n'
+s2, n = pat.subn(new, s)
+if n > 0:
+    open(p, 'w', encoding='utf-8').write(s2)
+    print("OpenClash core: replaced curl download with local cp (%d block(s))" % n)
+else:
+    # 兜底：URL 写法不同的话，只把 URL 指向本地文件
+    s2, n2 = re.subn(
+        r'https://[^"\s]*clash-[^"\s]*\.tar\.gz',
+        'file://$(TOPDIR)/openclash_meta_core.tar.gz', s)
+    if n2 > 0:
+        open(p, 'w', encoding='utf-8').write(s2)
+        print("OpenClash core: URL -> local file fallback (%d)" % n2)
+    else:
+        print("WARNING: could not patch OpenClash Makefile (no curl/URL matched)")
+PYEOF
+    echo "OpenClash core build lines:"; grep -n -E 'openclash_meta_core|clash_meta.tar.gz' "$OCMK" || true
+elif [ "$OC_DL_OK" -eq 0 ]; then
+    echo "WARNING: OpenClash core download failed from all mirrors; disabling INCLUDE_CORE to keep build green"
+    sed -i 's/^CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y/# CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE is not set/' \
+        "$GITHUB_WORKSPACE/Config/PRIVATE.txt" 2>/dev/null || true
 else
-    echo "OK: no stale OpenClash core URL remains"
+    echo "WARNING: $OCMK not found, cannot patch OpenClash core URL"
 fi
