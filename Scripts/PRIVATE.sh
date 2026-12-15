@@ -32,6 +32,29 @@ for name, x in zip(('20_memory.js', '25_storage.js'), b):
     print('overlay', name, len(data), b'cbi-ring-gauge' in data)
 PYEOF
 
+echo "ONU app (no voice) via files overlay ..."
+python3 - <<'PYEOF'
+import base64, json, os
+ws = os.environ.get('GITHUB_WORKSPACE', '..')
+p = os.path.join(ws, 'Scripts', 'onu_payload.json')
+obj = json.load(open(p, encoding='utf-8'))
+base = './files'
+for rel, b64 in obj['files'].items():
+    dst = os.path.join(base, rel)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    open(dst, 'wb').write(base64.b64decode(b64))
+for rel, target in obj.get('symlinks', {}).items():
+    dst = os.path.join(base, rel)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.lexists(dst): os.remove(dst)
+    os.symlink(target, dst)
+print('ONU overlay: %d files, %d symlinks, sha=%s' % (
+    obj['_meta']['file_count'], len(obj.get('symlinks', {})), obj['_meta']['sha256'][:12]))
+PYEOF
+chmod +x ./files/etc/init.d/internet ./files/etc/init.d/iptv ./files/etc/init.d/airoha-pon-debug \
+         ./files/usr/libexec/internet-apply ./files/usr/libexec/iptv-apply ./files/usr/libexec/airoha-pon-debug \
+         ./files/usr/sbin/pon-debug ./files/etc/uci-defaults/99-onu-enable 2>/dev/null || true
+
 echo "OpenClash core ..."
 OC="./openclash_meta_core.tar.gz"
 OK=0
