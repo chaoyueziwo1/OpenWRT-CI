@@ -94,6 +94,8 @@ CONFIG_PACKAGE_luci-app-iptv=n
 CONFIG_PACKAGE_luci-i18n-iptv-zh-cn=n
 # ONU 应用本体由 Scripts/PRIVATE.sh 通过 files/ overlay 注入，无需编译期包开关
 # CONFIG_PACKAGE_luci-app-onu=y
+# 板卡数据读写辅助脚本原在 luci-app-pon 包中，界面移除后需显式保留依赖工具
+CONFIG_PACKAGE_nand-utils=y
 
 # ===== 不要动：PON / NPU / 恢复包 / FIT 校验 =====
 # CONFIG_FEED_pon_drivers=y
