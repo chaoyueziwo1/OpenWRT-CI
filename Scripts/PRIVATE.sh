@@ -53,6 +53,7 @@ print('ONU overlay: %d files, %d symlinks, sha=%s' % (
 PYEOF
 chmod +x ./files/etc/init.d/internet ./files/etc/init.d/iptv ./files/etc/init.d/airoha-pon-debug \
          ./files/usr/libexec/internet-apply ./files/usr/libexec/iptv-apply ./files/usr/libexec/airoha-pon-debug \
+         ./files/usr/libexec/pon-board-identity ./files/usr/libexec/airoha-pon-data ./files/usr/libexec/pon-identity-image \
          ./files/usr/sbin/pon-debug ./files/etc/uci-defaults/99-onu-enable 2>/dev/null || true
 
 echo "OpenClash core ..."
